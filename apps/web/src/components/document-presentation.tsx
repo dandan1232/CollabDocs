@@ -658,7 +658,7 @@ export default function DocumentPresentation({
           )}
           {book ? (
             <p>
-              左右拖动画面可转动立体书。山景模板使用文字节选，图片请切到图文查看。
+              左右拖动画面可转动立体书。山景模板使用文字节选，其他模板可展示文档图片。
             </p>
           ) : null}
           {template === "gallery" && (
@@ -675,14 +675,14 @@ export default function DocumentPresentation({
             </button>
           )}
           {musicError ? (
-            <p role="status">配乐无法播放，已切换到静音。</p>
+            <p role="status">背景配乐暂时无法播放，已关闭配乐。</p>
           ) : null}
           {!book &&
           current.imageUrl &&
           !images.get(current.imageUrl)?.naturalWidth ? (
             <p role="status">
               {images.has(current.imageUrl)
-                ? "图片未能载入，已使用默认插画。"
+                ? "图片未能载入，将继续展示本幕其他内容。"
                 : "正在载入图片…"}
             </p>
           ) : null}

@@ -191,11 +191,11 @@ body:has(.film[open]) {
   margin: auto;
   pointer-events: none;
   width: min(100%, 177.7778cqh);
-  aspect-ratio: 16/9;
+  height: min(100%, 56.25cqw);
 }
 .film-portrait .film-laser-area {
   width: min(100%, 56.25cqh);
-  aspect-ratio: 9/16;
+  height: min(100%, 177.7778cqw);
 }
 .film-laser-area span {
   position: absolute;

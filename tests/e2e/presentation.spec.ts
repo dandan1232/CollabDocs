@@ -249,3 +249,25 @@ test("按标题沉浸阅读，分支选择后可返回，不更改原文", async
   await expect(reader).toHaveCount(0);
   await expect(editor).toContainText("【去森林】→ 森林");
 });
+
+test("手机切到最后一幕时，时间轴同步滚入视野", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openDocument(page);
+  await page.locator(".tiptap").click();
+  for (let i = 0; i < 12; i++) {
+    if (i) await page.keyboard.press("Enter");
+    await page.keyboard.insertText("第" + (i + 1) + "站");
+  }
+  await page.getByRole("button", { name: "演示与成片" }).click();
+  const track = page.getByRole("group", { name: "分镜时间轴" });
+  const last = track.getByRole("button").last();
+  await expect(track.getByRole("button")).toHaveCount(12);
+  const next = page.getByRole("button", { name: "下一幕", exact: true });
+  for (let i = 1; i < 12; i++) await next.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(last).toBeInViewport({ ratio: 0.95 });
+  await expect(
+    page.getByLabel("本幕时长").locator("option").last(),
+  ).toHaveAttribute("value", "5");
+  await expect(page.getByLabel("正文节选")).toHaveValue("第12站");
+});

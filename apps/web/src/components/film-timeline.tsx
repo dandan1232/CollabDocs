@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Save, FolderOpen } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { localFilm, MAX_SECONDS, type FilmProject } from "@/lib/film-project";
 
 export function FilmTimeline({
@@ -18,8 +18,23 @@ export function FilmTimeline({
   editable: boolean;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = track.current;
+    const clip = strip?.children[index];
+    if (!strip || !clip) return;
+    const item = clip.getBoundingClientRect();
+    const view = strip.getBoundingClientRect();
+    if (item.right > view.right) strip.scrollLeft += item.right - view.right;
+    if (item.left < view.left) strip.scrollLeft += item.left - view.left;
+  }, [index]);
   return (
-    <div className="film-track" role="group" aria-label="分镜时间轴">
+    <div
+      ref={track}
+      className="film-track"
+      role="group"
+      aria-label="分镜时间轴"
+    >
       {project.scenes.map((scene, i) => (
         <button
           type="button"
@@ -127,7 +142,7 @@ export function ClipControls({
         </label>
       </div>
       {duration === MAX_SECONDS ? (
-        <p>已到 60 秒。缩短其他分镜后可延长本幕。</p>
+        <p>全片最长 60 秒，每幕可设 2 至 15 秒。</p>
       ) : null}
     </>
   );
