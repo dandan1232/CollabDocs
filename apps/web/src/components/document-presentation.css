@@ -134,7 +134,7 @@ body:has(.film[open]) {
 }
 .film-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 21rem;
 }
 .film-preview {
   align-self: center;
@@ -215,6 +215,8 @@ body:has(.film[open]) {
 }
 .film-script {
   min-width: 0;
+  max-height: calc(94dvh - 4.1rem);
+  overflow-y: auto;
   background: var(--paper-raised);
   border-left: 1px solid var(--line);
   padding: 0.75rem 1rem 1rem;
@@ -271,6 +273,74 @@ body:has(.film[open]) {
   margin-top: 0.35rem;
   resize: vertical;
 }
+.film-edit-row,
+.film-track,
+.film-draft {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+}
+.film-track {
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.film-track button {
+  flex-basis: 0;
+  min-width: 3.4rem;
+  min-height: 2.15rem;
+  font-size: 0.75rem;
+  background: var(--paper-deep);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.film-track button[draggable="true"] {
+  cursor: grab;
+}
+.film-track button[aria-pressed="true"] {
+  background: var(--moss-deep);
+  color: var(--paper-raised);
+}
+.film-edit-row {
+  flex-wrap: wrap;
+}
+.film-edit-row label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0 0 auto;
+}
+.film-edit-row select,
+.film-edit-row button,
+.film-draft button {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  color: var(--ink-soft);
+  background: var(--paper);
+  min-height: 2.15rem;
+  min-width: 2rem;
+}
+.film-edit-row select {
+  padding: 0 0.2rem;
+}
+.film-edit-row select:focus-visible {
+  outline: 2px solid var(--moss);
+}
+.film-draft {
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.film-draft button {
+  flex: 1;
+  font-size: 0.8rem;
+  color: var(--moss-deep);
+}
+.film-draft span {
+  width: 100%;
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+}
 .film-expanded {
   width: 100%;
   height: 100dvh;
@@ -321,6 +391,8 @@ body:has(.film[open]) {
   }
   .film-script {
     border: 0;
+    max-height: none;
+    overflow: visible;
     border-top: 1px solid var(--line);
     padding-bottom: 1.2rem;
   }

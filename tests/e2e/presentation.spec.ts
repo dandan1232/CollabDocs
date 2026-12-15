@@ -153,3 +153,33 @@ test("取消后可重新导出竖屏短片，下载前可播放至结尾", async
     /^山行手记\.(mp4|webm)$/,
   );
 });
+
+test("变更时长、顺序和模板后保存本机草稿，重新打开可取回", async ({ page }) => {
+  await openDocument(page);
+  await page.locator(".tiptap").click();
+  await page.keyboard.insertText("早晨");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("傍晚");
+  const show = page.getByRole("button", { name: "演示与成片" });
+  await show.click();
+  await page.getByLabel("本幕时长").selectOption("8");
+  await page.getByLabel("全片转场").selectOption("fade");
+  await page.getByRole("button", { name: "后移一幕" }).click();
+  await expect(page.getByLabel("正文节选")).toHaveValue("早晨");
+  await expect(page.getByRole("slider")).toHaveAttribute("max", "13");
+  await page.getByRole("button", { name: "3D 立体书" }).click();
+  await page.getByRole("button", { name: "保存草稿" }).click();
+  await expect(page.getByText("已保存到此浏览器")).toBeVisible();
+  await page.getByRole("button", { name: "关闭演示" }).click();
+  await show.click();
+  await expect(page.getByLabel("正文节选")).toHaveValue("早晨");
+  await page.getByRole("button", { name: "载入草稿" }).click();
+  await expect(page.getByLabel("正文节选")).toHaveValue("傍晚");
+  await expect(page.getByRole("button", { name: "3D 立体书" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("全片转场")).toHaveValue("fade");
+  await page.getByRole("button", { name: "下一幕" }).click();
+  await expect(page.getByLabel("本幕时长")).toHaveValue("8");
+});

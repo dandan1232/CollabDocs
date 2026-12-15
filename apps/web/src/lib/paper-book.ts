@@ -1,4 +1,5 @@
 export type PaperBookFrame = {
+  skipTurn?: boolean;
   title: string;
   subtitle: string;
   label: string;
@@ -1206,7 +1207,8 @@ export function createPaperBook(cv: HTMLCanvasElement) {
     localTime = clamp(progress) * 5;
     seconds = index * 5 + localTime;
     const atStart = localTime < 2.5;
-    const transition = atStart ? index > 0 : index + 1 < count;
+    const transition =
+      !frame.skipTurn && (atStart ? index > 0 : index + 1 < count);
     const distance = atStart ? localTime : localTime - 5;
     const neighbor = atStart ? (scene + 2) % 3 : (scene + 1) % 3;
     const blend = transition ? smooth(0.5 - abs(distance) / 1.15) : 0;

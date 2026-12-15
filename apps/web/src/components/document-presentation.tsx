@@ -15,16 +15,20 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { createPaperBook } from "@/lib/paper-book";
-import { createPaperSlide } from "@/lib/paper-slide";
+import { makePlayer } from "@/lib/film-player";
 import {
-  createStoryboard,
-  MAX_SCENES,
-  SCENE_SECONDS,
-  type Scene,
-} from "@/lib/storyboard";
+  initialProject,
+  frameAt,
+  timeline,
+  templates,
+  moveClip,
+  type FilmProject,
+  type Template,
+} from "@/lib/film-project";
+import { createStoryboard, MAX_SCENES } from "@/lib/storyboard";
 
 import { FilmExport } from "./film-export";
+import { FilmDraft, FilmTimeline, ClipControls } from "./film-timeline";
 import "./document-presentation.css";
 
 const MUSIC = "/paper-weekend.mp3";
@@ -35,60 +39,29 @@ function clock(seconds: number) {
     .join(":");
 }
 
-function sceneAt(time: number, count: number) {
-  return Math.min(Math.floor(time / SCENE_SECONDS), count - 1);
-}
-
-function makePlayer(canvas: HTMLCanvasElement, book: boolean) {
-  const draw = book ? createPaperBook(canvas) : createPaperSlide(canvas);
-  const reducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
-  return (
-    seconds: number,
-    scenes: Scene[],
-    label: string,
-    images: Map<string, HTMLImageElement>,
-    yaw: number,
-  ) => {
-    const index = sceneAt(seconds, scenes.length);
-    const scene = scenes[index];
-    draw({
-      ...scene,
-      label,
-      index,
-      count: scenes.length,
-      progress: reducedMotion ? 0.4 : seconds / SCENE_SECONDS - index,
-      yaw,
-      image: scene.imageUrl ? images.get(scene.imageUrl) : undefined,
-      reducedMotion,
-    });
-  };
-}
-
 export default function DocumentPresentation({
   editor,
+  draftKey,
   title,
   editable,
   onClose,
 }: {
   editor: Editor;
+  draftKey: string;
   title: string;
   editable: boolean;
   onClose: () => void;
 }) {
   const [snapshot] = useState(() => createStoryboard(title, editor.getJSON()));
-  const [scenes, setScenes] = useState(snapshot.scenes);
+  const [project, setProject] = useState(() => initialProject(snapshot.scenes));
+  const { scenes, template, portrait, music, yaw } = project;
+  const book = template === "book";
   const [images, setImages] = useState(
     () => new Map<string, HTMLImageElement>(),
   );
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [portrait, setPortrait] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [book, setBook] = useState(false);
-  const [yaw, setYaw] = useState(0);
-  const [music, setMusic] = useState(true);
   const [musicError, setMusicError] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
   const drag = useRef<{ x: number; angle: number } | null>(null);
@@ -96,9 +69,14 @@ export default function DocumentPresentation({
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ReturnType<typeof makePlayer> | null>(null);
   const started = useRef(0);
-  const duration = scenes.length * SCENE_SECONDS;
-  const index = sceneAt(time, scenes.length);
+  const { duration, starts } = timeline(scenes);
+  const { index } = frameAt(scenes, time);
   const current = scenes[index];
+  const imageKey = scenes
+    .map((s) => s.imageUrl)
+    .filter(Boolean)
+    .sort()
+    .join(",");
 
   useEffect(() => {
     const selected = modal.current?.querySelector<HTMLButtonElement>(
@@ -125,7 +103,7 @@ export default function DocumentPresentation({
 
   useEffect(() => {
     let closed = false;
-    const urls = new Set(snapshot.scenes.map((scene) => scene.imageUrl));
+    const urls = new Set(imageKey.split(","));
     for (const url of urls) {
       if (!url) continue;
       const img = new Image();
@@ -139,15 +117,15 @@ export default function DocumentPresentation({
     return () => {
       closed = true;
     };
-  }, [snapshot]);
+  }, [imageKey]);
 
   useEffect(() => {
-    renderer.current = makePlayer(canvas.current!, book);
-  }, [book]);
+    renderer.current = makePlayer(canvas.current!, template);
+  }, [template]);
 
   useEffect(() => {
-    renderer.current?.(time, scenes, snapshot.label, images, yaw);
-  }, [time, scenes, snapshot, images, portrait, book, yaw]);
+    renderer.current?.(time, project, snapshot.label, images);
+  }, [time, project, snapshot, images]);
 
   useEffect(() => {
     if (!playing || !music) audio.current?.pause();
@@ -175,7 +153,7 @@ export default function DocumentPresentation({
     track.currentTime = seconds % 15;
     void track.play().catch((error) => {
       if (error.name !== "AbortError") {
-        setMusic(false);
+        update({ music: false });
         setMusicError(true);
       }
     });
@@ -194,13 +172,32 @@ export default function DocumentPresentation({
     setTime(Math.max(0, Math.min(duration, to)));
   }
   function selectScene(i: number) {
-    if (i >= 0 && i < scenes.length)
-      jump(i * SCENE_SECONDS + (book && i > 0 ? 1 : 0));
+    if (i >= 0 && i < scenes.length) jump(starts[i] + cue(project, i));
   }
-  function edit(patch: Partial<Scene>) {
-    setScenes((items) =>
-      items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    );
+  function cue(next: FilmProject, i: number) {
+    if (i === 0) return 0;
+    if (next.transition === "fade") return 0.45;
+    return next.template === "book" && next.transition === "auto"
+      ? next.scenes[i].duration * 0.2
+      : 0;
+  }
+  function update(patch: Partial<FilmProject>) {
+    setProject((prev) => ({ ...prev, ...patch }));
+  }
+  function edit(patch: Partial<typeof current>) {
+    update({
+      scenes: scenes.map((item, i) =>
+        i === index ? { ...item, ...patch } : item,
+      ),
+    });
+  }
+  function arrange(patch: Partial<FilmProject>, target = index) {
+    const next = { ...project, ...patch };
+    setProject(next);
+    jump(timeline(next.scenes).starts[target] + cue(next, target));
+  }
+  function move(from: number, to: number) {
+    arrange({ scenes: moveClip(scenes, from, to) }, to);
   }
 
   return (
@@ -216,6 +213,7 @@ export default function DocumentPresentation({
       onKeyDown={(event) => {
         if (
           event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLSelectElement ||
           event.target instanceof HTMLTextAreaElement
         )
           return;
@@ -237,7 +235,7 @@ export default function DocumentPresentation({
           title={music ? "关闭配乐" : "开启配乐"}
           onClick={() => {
             if (!music && playing) playMusic(time);
-            setMusic(!music);
+            update({ music: !music });
           }}
         >
           {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
@@ -257,9 +255,9 @@ export default function DocumentPresentation({
             prepare={(output) => {
               setPlaying(false);
               audio.current?.pause();
-              const render = makePlayer(output, book);
+              const render = makePlayer(output, template);
               return (seconds) =>
-                render(seconds, scenes, snapshot.label, images, yaw);
+                render(seconds, project, snapshot.label, images);
             }}
           />
         ) : null}
@@ -271,37 +269,29 @@ export default function DocumentPresentation({
         <section className="film-preview" aria-label="画面预览">
           <div className="film-tools">
             <div className="film-tabs" role="group" aria-label="演示模板">
-              <button
-                type="button"
-                aria-pressed={!book}
-                onClick={() => setBook(false)}
-              >
-                图文
-              </button>
-              <button
-                type="button"
-                aria-pressed={book}
-                onClick={() => {
-                  if (!book && !playing && index > 0)
-                    jump(index * SCENE_SECONDS + 1);
-                  setBook(true);
-                }}
-              >
-                3D 立体书
-              </button>
+              {(Object.keys(templates) as Template[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={template === key}
+                  onClick={() => arrange({ template: key, yaw: 0 })}
+                >
+                  {templates[key]}
+                </button>
+              ))}
             </div>
             <div className="film-tabs">
               <button
                 type="button"
                 aria-pressed={!portrait}
-                onClick={() => setPortrait(false)}
+                onClick={() => update({ portrait: false })}
               >
                 横屏 16:9
               </button>
               <button
                 type="button"
                 aria-pressed={portrait}
-                onClick={() => setPortrait(true)}
+                onClick={() => update({ portrait: true })}
               >
                 竖屏 9:16
               </button>
@@ -324,12 +314,12 @@ export default function DocumentPresentation({
                 if (!book || !drag.current) return;
                 const delta =
                   (e.clientX - drag.current.x) / e.currentTarget.clientWidth;
-                setYaw(
-                  Math.max(
+                update({
+                  yaw: Math.max(
                     -0.32,
                     Math.min(0.32, drag.current.angle + delta * 1.5),
                   ),
-                );
+                });
               }}
               onLostPointerCapture={() => {
                 drag.current = null;
@@ -380,31 +370,47 @@ export default function DocumentPresentation({
               {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
             </button>
           </div>
+          {!expanded && (
+            <FilmTimeline
+              project={project}
+              index={index}
+              editable={editable}
+              onSelect={selectScene}
+              onMove={move}
+            />
+          )}
         </section>
         <section className="film-script" aria-label="分镜文稿">
           <div className="film-tools">
             <strong>分镜文稿</strong>
             <span>
-              {scenes.length} 幕 · 每幕 {SCENE_SECONDS} 秒
+              {scenes.length} 幕 · {duration} 秒
             </span>
           </div>
           <div className="film-scenes">
             {scenes.map((scene, i) => (
               <button
                 type="button"
-                key={i}
+                key={scene.sourceIndex}
                 aria-current={index === i ? "step" : undefined}
                 onClick={() => selectScene(i)}
               >
                 <b>{String(i + 1).padStart(2, "0")}</b>
                 <span>{scene.title || "无标题"}</span>
-                <small>{clock(i * SCENE_SECONDS)}</small>
+                <small>{clock(starts[i])}</small>
               </button>
             ))}
           </div>
           {snapshot.limited ? <p>长文仅选取前 {MAX_SCENES} 幕。</p> : null}
           {editable ? (
             <>
+              <ClipControls
+                project={project}
+                index={index}
+                duration={duration}
+                onMove={move}
+                onChange={arrange}
+              />
               <label>
                 第 {index + 1} 幕标题
                 <input
@@ -424,7 +430,14 @@ export default function DocumentPresentation({
                   onChange={(e) => edit({ subtitle: e.target.value })}
                 />
               </label>
-              <p>改字仅用于本次演示，关闭后不保留。</p>
+              <FilmDraft
+                draftKey={draftKey}
+                project={project}
+                onLoad={(draft) => {
+                  setProject(draft);
+                  jump(0);
+                }}
+              />
             </>
           ) : (
             <p>{current.subtitle}</p>

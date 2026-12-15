@@ -471,6 +471,7 @@ export function DocumentEditor({
       {presenting && editor ? (
         <DocumentPresentation
           editor={editor}
+          draftKey={viewer.id + ":" + documentId}
           title={documentTitle}
           editable={permission === "edit"}
           onClose={onClosePresentation}
