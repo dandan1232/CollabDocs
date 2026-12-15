@@ -1,6 +1,9 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
+import type { HocuspocusProvider } from "@hocuspocus/provider";
+import type { LivePointer, LivePosition } from "@/lib/live-presentation";
+import { FilmLive } from "./film-live";
 import {
   ChevronLeft,
   ChevronRight,
@@ -45,18 +48,30 @@ function clock(seconds: number) {
 export default function DocumentPresentation({
   editor,
   draftKey,
+  provider,
+  nickname,
   title,
   editable,
   onClose,
 }: {
   editor: Editor;
   draftKey: string;
+  provider: HocuspocusProvider;
+  nickname: string;
   title: string;
   editable: boolean;
   onClose: () => void;
 }) {
   const [snapshot] = useState(() => createStoryboard(title, editor.getJSON()));
-  const [project, setProject] = useState(() => initialProject(snapshot.scenes));
+  const [localProject, setProject] = useState(() =>
+    initialProject(snapshot.scenes),
+  );
+  const [broadcast, setBroadcast] = useState<FilmProject>();
+  const [pointer, setPointer] = useState<LivePointer | null>(null);
+  const [missingScene, setMissingScene] = useState(false);
+  const previousTime = useRef(0);
+  const following = !!broadcast;
+  const project = broadcast ?? localProject;
   const { scenes, template, portrait, music, yaw } = project;
   const book = template === "book";
   const orbit = template !== "slide";
@@ -77,8 +92,13 @@ export default function DocumentPresentation({
   const renderer = useRef<ReturnType<typeof makePlayer> | null>(null);
   const started = useRef(0);
   const { duration, starts } = timeline(scenes);
-  const { index, offset } = frameAt(scenes, time);
+  const { index, offset, progress } = frameAt(scenes, time);
   const current = scenes[index];
+  // Hold at the end of the current clip until the host picks the next one.
+  // Their local draft order may differ from the source document.
+  const playUntil = following
+    ? starts[index] + current.duration - 0.001
+    : duration;
   const voiceError = useVoicePlayback(current.voice, playing, offset);
   useEffect(() => {
     audio.current!.volume = current.voice ? 0.22 : 1;
@@ -147,16 +167,16 @@ export default function DocumentPresentation({
     let request: number;
     const frame = (now: number) => {
       const seconds = Math.min(
-        duration,
+        playUntil,
         Math.max(0, (now - started.current) / 1000),
       );
       setTime(Math.floor(seconds * 30) / 30);
-      if (seconds >= duration) setPlaying(false);
+      if (seconds >= playUntil) setPlaying(false);
       else request = requestAnimationFrame(frame);
     };
     request = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(request);
-  }, [playing, duration]);
+  }, [playing, playUntil]);
 
   function playMusic(seconds: number) {
     const track = audio.current!;
@@ -188,7 +208,7 @@ export default function DocumentPresentation({
     setTime(Math.max(0, Math.min(duration, to)));
   }
   function selectScene(i: number) {
-    if (recording) return;
+    if (recording || following) return;
     if (i >= 0 && i < scenes.length) jump(starts[i] + cue(project, i));
   }
   function cue(next: FilmProject, i: number) {
@@ -222,6 +242,32 @@ export default function DocumentPresentation({
     arrange({ scenes: moveClip(scenes, from, to) }, to);
   }
 
+  function follow(position: LivePosition) {
+    const next = initialProject(snapshot.scenes);
+    const clip = next.scenes[position.sourceIndex];
+    if (!clip) {
+      setPlaying(false);
+      setBroadcast({ ...next, music: false });
+      setTime(0);
+      setMissingScene(true);
+      return;
+    }
+    setMissingScene(false);
+    clip.duration = position.duration;
+    next.music = false;
+    next.template = position.template;
+    next.portrait = !!position.portrait;
+    next.yaw = position.yaw ?? 0;
+    next.transition = position.transition ?? "auto";
+    const at =
+      timeline(next.scenes).starts[position.sourceIndex] +
+      Math.min(clip.duration - 0.001, position.progress * clip.duration);
+    started.current = performance.now() - at * 1000;
+    setBroadcast(next);
+    setTime(at);
+    setPlaying(position.playing);
+  }
+
   return (
     <dialog
       ref={modal}
@@ -251,9 +297,43 @@ export default function DocumentPresentation({
         <strong>文档演示</strong>
         <span className="film-label">{snapshot.label}</span>
         <audio ref={audio} preload="none" loop src={MUSIC} />
+        <FilmLive
+          provider={provider}
+          nickname={nickname}
+          editable={editable}
+          disabled={recording}
+          position={{
+            sourceIndex: current.sourceIndex,
+            progress,
+            playing,
+            template,
+            duration: current.duration,
+            portrait,
+            yaw,
+            transition: project.transition,
+          }}
+          onFollow={follow}
+          onPointer={setPointer}
+          onFollowingChange={(active) => {
+            if (active) previousTime.current = time;
+            else {
+              setBroadcast(undefined);
+              setPlaying(false);
+              setTime(previousTime.current);
+              setMissingScene(false);
+            }
+          }}
+          onControl={(action) => {
+            if (prompter || modal.current?.querySelector("dialog[open]"))
+              return;
+            if (action === "toggle") togglePlayback(performance.now());
+            else selectScene(index + (action === "next" ? 1 : -1));
+          }}
+        />
         <button
           type="button"
           aria-label="背景配乐"
+          disabled={following || recording}
           aria-pressed={music}
           title={music ? "关闭配乐" : "开启配乐"}
           onClick={() => {
@@ -263,7 +343,7 @@ export default function DocumentPresentation({
         >
           {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
         </button>
-        {editable ? (
+        {editable && !following ? (
           <FilmExport
             disabled={recording}
             voices={scenes.flatMap((scene, i) =>
@@ -306,7 +386,7 @@ export default function DocumentPresentation({
           aria-label="画面预览"
           inert={recording}
         >
-          <div className="film-tools">
+          <div className="film-tools" inert={following}>
             <div className="film-tabs" role="group" aria-label="演示模板">
               {(Object.keys(templates) as Template[]).map((key) => (
                 <button
@@ -343,9 +423,9 @@ export default function DocumentPresentation({
               height={portrait ? 1600 : 900}
               role="img"
               aria-label={current.title + " " + current.subtitle}
-              className={orbit ? "film-orbit" : undefined}
+              className={orbit && !following ? "film-orbit" : undefined}
               onPointerDown={(e) => {
-                if (!orbit) return;
+                if (!orbit || following) return;
                 drag.current = { x: e.clientX, angle: yaw };
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
@@ -368,12 +448,22 @@ export default function DocumentPresentation({
                 drag.current = null;
               }}
             />
+            {pointer && (
+              <div className="film-laser-area" aria-hidden="true">
+                <span
+                  style={{
+                    left: pointer.x * 100 + "%",
+                    top: pointer.y * 100 + "%",
+                  }}
+                />
+              </div>
+            )}
           </div>
           <div className="film-transport">
             <button
               type="button"
               aria-label="上一幕"
-              disabled={index === 0}
+              disabled={following || index === 0}
               onClick={() => selectScene(index - 1)}
             >
               <ChevronLeft size={20} />
@@ -382,6 +472,7 @@ export default function DocumentPresentation({
               type="button"
               className="film-play"
               aria-label={playing ? "暂停演示" : "播放演示"}
+              disabled={following}
               onClick={(event) => togglePlayback(event.timeStamp)}
             >
               {playing ? <Pause size={17} /> : <Play size={17} />}
@@ -389,7 +480,7 @@ export default function DocumentPresentation({
             <button
               type="button"
               aria-label="下一幕"
-              disabled={index === scenes.length - 1}
+              disabled={following || index === scenes.length - 1}
               onClick={() => selectScene(index + 1)}
             >
               <ChevronRight size={20} />
@@ -398,6 +489,7 @@ export default function DocumentPresentation({
             <input
               type="range"
               aria-label="播放进度"
+              disabled={following}
               min={0}
               max={duration}
               step={0.1}
@@ -413,7 +505,7 @@ export default function DocumentPresentation({
               {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
             </button>
           </div>
-          {!expanded && (
+          {!expanded && !following && (
             <FilmTimeline
               project={project}
               index={index}
@@ -430,7 +522,7 @@ export default function DocumentPresentation({
               {scenes.length} 幕 · {duration} 秒
             </span>
           </div>
-          <div className="film-scenes" inert={recording}>
+          <div className="film-scenes" inert={recording || following}>
             {scenes.map((scene, i) => (
               <button
                 type="button"
@@ -445,7 +537,14 @@ export default function DocumentPresentation({
             ))}
           </div>
           {snapshot.limited ? <p>长文仅选取前 {MAX_SCENES} 幕。</p> : null}
-          {editable ? (
+          {following && (
+            <p role="status">
+              {missingScene
+                ? "本机没有主讲人正在展示的分镜，请同步原文后重新打开。"
+                : "正在跟随主讲人，显示本机原文。退出跟随后会恢复自己的分镜。"}
+            </p>
+          )}
+          {editable && !following ? (
             <>
               <div inert={recording}>
                 <ClipControls
@@ -570,7 +669,7 @@ export default function DocumentPresentation({
               左右拖动可旋转地球。相邻两幕都标有城市时，播放会展示飞行路线。
             </p>
           )}
-          {orbit && yaw !== 0 && (
+          {orbit && yaw !== 0 && !following && (
             <button type="button" onClick={() => update({ yaw: 0 })}>
               恢复视角
             </button>

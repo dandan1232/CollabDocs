@@ -471,6 +471,8 @@ export function DocumentEditor({
       {presenting && editor ? (
         <DocumentPresentation
           editor={editor}
+          provider={provider}
+          nickname={viewer.name}
           draftKey={viewer.id + ":" + documentId}
           title={documentTitle}
           editable={permission === "edit"}

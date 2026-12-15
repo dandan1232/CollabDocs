@@ -143,6 +143,30 @@ export async function authorizeConnection(
   return (await response.json()) as RealtimeContext;
 }
 
+// Read-only connections can still send cursor updates. Only editors may
+// advertise a presentation or request control. Yjs client IDs come from
+// clients, so pair devices using the server's connection identity as well.
+export function stampFilmPresence(
+  states: Map<number, Record<string, unknown>>,
+  socketId: string,
+  context?: RealtimeContext,
+) {
+  for (const state of states.values()) {
+    const live = state?.filmLive;
+    if (live == null) continue;
+    if (
+      context?.user?.readOnly !== false ||
+      !socketId ||
+      typeof live !== "object" ||
+      Array.isArray(live)
+    ) {
+      delete state.filmLive;
+      continue;
+    }
+    state.filmLive = { ...live, name: context.user.nickname, socket: socketId };
+  }
+}
+
 export function createRealtimeServer(
   internalWebUrl = process.env.INTERNAL_WEB_URL ?? DEFAULT_INTERNAL_WEB_URL,
   fetcher: Fetcher = fetch,
@@ -165,6 +189,9 @@ export function createRealtimeServer(
       );
       connectionConfig.readOnly = context.user.readOnly;
       return context;
+    },
+    async beforeHandleAwareness({ states, socketId, context }) {
+      stampFilmPresence(states, socketId, context);
     },
     async onLoadDocument({ documentName }) {
       return loadDocumentState(persistence, documentName);

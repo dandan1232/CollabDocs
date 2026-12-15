@@ -167,6 +167,7 @@ body:has(.film[open]) {
 }
 .film-stage {
   position: relative;
+  container-type: size;
   aspect-ratio: 16/9;
   background: var(--paper-deep);
   border-radius: 0.5rem;
@@ -183,6 +184,28 @@ body:has(.film[open]) {
 .film-portrait canvas {
   width: auto;
   max-width: 100%;
+}
+.film-laser-area {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+  width: min(100%, 177.7778cqh);
+  aspect-ratio: 16/9;
+}
+.film-portrait .film-laser-area {
+  width: min(100%, 56.25cqh);
+  aspect-ratio: 9/16;
+}
+.film-laser-area span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #e63222;
+  box-shadow: 0 0 6px 3px #e63222a3;
 }
 .film-orbit {
   cursor: grab;

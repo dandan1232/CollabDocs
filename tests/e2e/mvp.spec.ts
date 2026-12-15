@@ -137,6 +137,36 @@ test("访客可完成团队协作、离线恢复、分享、附件、搜索和�
     timeout: 30_000,
   });
 
+  // Use the real authenticated collaboration service on both devices.
+  const desktop = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const phone = (name: string) =>
+    mobileSyncPage.getByRole("button", { name, exact: true });
+  await desktop("演示与成片").click();
+  await desktop("同步演示").click();
+  await desktop("开始主讲").click();
+  await phone("演示与成片").click();
+  await phone("同步演示").click();
+  await phone("跟随观看").click();
+  await desktop("旅行地球").click();
+  // The follower's template controls are inert until they leave the broadcast.
+  await expect(
+    mobileSyncPage.locator(".film-tabs button", { hasText: "旅行地球" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await phone("跟随中").click();
+  await phone("退出跟随").click();
+  await expect(phone("图文")).toHaveAttribute("aria-pressed", "true");
+  await phone("同步演示").click();
+  await phone("申请遥控").click();
+  await expect(phone("播放")).toHaveCount(0);
+  await desktop("待配对").click();
+  await desktop("允许遥控").click();
+  await phone("播放").click();
+  await expect(desktop("暂停演示")).toBeVisible();
+  await phone("断开遥控").click();
+  await phone("关闭演示").click();
+  await desktop("关闭演示").click();
+
   const attachmentInput = page.locator(
     'input[type="file"][accept*="application/pdf"]',
   );

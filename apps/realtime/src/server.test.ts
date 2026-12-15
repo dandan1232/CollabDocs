@@ -5,6 +5,7 @@ import {
   checkRealtimeReadiness,
   createHealthPayload,
   loadDocumentState,
+  stampFilmPresence,
 } from "./server.js";
 
 describe("realtime health payload", () => {
@@ -13,6 +14,38 @@ describe("realtime health payload", () => {
       service: "collabdocs-realtime",
       status: "ok",
     });
+  });
+});
+
+describe("film presence", () => {
+  const user = {
+    id: "guest-1",
+    nickname: "松墨",
+    avatarUrl: "",
+    presenceColor: "#586B4C",
+    readOnly: false,
+  };
+  const cursor = { anchor: 123 };
+  const forged = { role: "remote", socket: "another-socket", name: "陌生人" };
+
+  it("binds requests to the authenticated editor and actual connection", () => {
+    const state = { cursor, filmLive: forged };
+    stampFilmPresence(new Map([[42, state]]), "real-socket", { user });
+    expect(state).toEqual({
+      cursor,
+      filmLive: { role: "remote", name: "松墨", socket: "real-socket" },
+    });
+  });
+
+  it("leaves cursors intact for viewers and rejects missing authentication", () => {
+    for (const context of [undefined, { user: { ...user, readOnly: true } }]) {
+      const state = { cursor, filmLive: forged };
+      stampFilmPresence(new Map([[42, state]]), "socket", context);
+      expect(state).toEqual({ cursor });
+    }
+    const state = { cursor, filmLive: forged };
+    stampFilmPresence(new Map([[42, state]]), "", { user });
+    expect(state).toEqual({ cursor });
   });
 });
 

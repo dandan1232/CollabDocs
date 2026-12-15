@@ -1,0 +1,117 @@
+.film .film-live-open {
+  padding: 0 0.55rem;
+  white-space: nowrap;
+}
+.film .film-live-open[data-active="true"] {
+  color: var(--moss-deep);
+  background: var(--moss-wash);
+}
+.film .film-live-panel {
+  width: min(27rem, 94vw);
+  max-height: 92dvh;
+  margin: auto;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--paper-raised);
+  color: var(--ink);
+  white-space: normal;
+  overscroll-behavior: contain;
+}
+.film-live-panel::backdrop {
+  background: rgb(22 26 19 / 0.52);
+}
+.film .film-live-panel p {
+  margin: 0.65rem 0;
+  color: var(--ink-soft);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.film-live-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.film-live-row span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.film-live-row + .film-live-row {
+  margin-top: 0.45rem;
+}
+.film .film-live-row span ~ button,
+.film .film-live-pad button {
+  padding: 0 0.55rem;
+  background: var(--moss-wash);
+  color: var(--moss-deep);
+  white-space: nowrap;
+}
+.film-live-laser {
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin-top: 0.75rem;
+  aspect-ratio: 16 / 9;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--paper);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.film-live-laser span {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: #de3024;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 8px rgb(222 48 36 / 0.16);
+}
+.film-live-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.film .film-live-pad button {
+  min-height: 6rem;
+  flex-direction: column;
+  touch-action: manipulation;
+}
+.film .film-live-panel .film-live-primary {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.8rem;
+  color: var(--paper-raised);
+  background: var(--moss-deep);
+}
+.film .film-live-panel button:hover {
+  background: var(--paper-deep);
+}
+.film .film-live-panel .film-live-primary:hover {
+  background: var(--moss);
+}
+@media (max-width: 42rem) {
+  .film .film-live-open {
+    padding: 0;
+  }
+  .film-live-open span {
+    display: none;
+  }
+  .film-live-open[data-active="true"]::after {
+    content: "";
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-left: -0.5rem;
+    margin-top: -1rem;
+    background: var(--terracotta-deep);
+    border-radius: 50%;
+  }
+}
