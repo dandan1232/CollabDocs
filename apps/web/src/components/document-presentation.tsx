@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { makePlayer } from "@/lib/film-player";
+import { cityNames, sceneCity } from "@/lib/travel-cities";
 import {
   initialProject,
   frameAt,
@@ -58,6 +59,8 @@ export default function DocumentPresentation({
   const [project, setProject] = useState(() => initialProject(snapshot.scenes));
   const { scenes, template, portrait, music, yaw } = project;
   const book = template === "book";
+  const orbit = template !== "slide";
+  const angleLimit = book ? 0.32 : Math.PI;
   const [images, setImages] = useState(
     () => new Map<string, HTMLImageElement>(),
   );
@@ -190,6 +193,11 @@ export default function DocumentPresentation({
   }
   function cue(next: FilmProject, i: number) {
     if (i === 0) return 0;
+    if (
+      next.transition === "auto" &&
+      (next.template === "gallery" || next.template === "globe")
+    )
+      return next.scenes[i].duration * 0.41;
     if (next.transition === "fade") return 0.45;
     return next.template === "book" && next.transition === "auto"
       ? next.scenes[i].duration * 0.2
@@ -335,20 +343,24 @@ export default function DocumentPresentation({
               height={portrait ? 1600 : 900}
               role="img"
               aria-label={current.title + " " + current.subtitle}
-              className={book ? "film-orbit" : undefined}
+              className={orbit ? "film-orbit" : undefined}
               onPointerDown={(e) => {
-                if (!book) return;
+                if (!orbit) return;
                 drag.current = { x: e.clientX, angle: yaw };
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={(e) => {
-                if (!book || !drag.current) return;
+                if (!orbit || !drag.current) return;
                 const delta =
                   (e.clientX - drag.current.x) / e.currentTarget.clientWidth;
                 update({
                   yaw: Math.max(
-                    -0.32,
-                    Math.min(0.32, drag.current.angle + delta * 1.5),
+                    -angleLimit,
+                    Math.min(
+                      angleLimit,
+                      drag.current.angle +
+                        delta * (book ? 1.5 : template === "gallery" ? -5 : 5),
+                    ),
                   ),
                 });
               }}
@@ -443,6 +455,35 @@ export default function DocumentPresentation({
                   onMove={move}
                   onChange={arrange}
                 />
+                {template === "globe" && (
+                  <div className="film-edit-row film-caption">
+                    <label>
+                      本幕地点
+                      <select
+                        aria-label="本幕地点"
+                        value={current.city ?? "auto"}
+                        onChange={(e) =>
+                          edit({
+                            city:
+                              e.target.value === "auto"
+                                ? undefined
+                                : e.target.value,
+                          })
+                        }
+                      >
+                        <option value="auto">
+                          自动 ·{" "}
+                          {sceneCity({ ...current, city: undefined }) ||
+                            "未匹配"}
+                        </option>
+                        <option value="">不标记</option>
+                        {cityNames.map((city) => (
+                          <option key={city}>{city}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
                 <div className="film-edit-row film-caption">
                   <label>
                     字幕
@@ -521,6 +562,19 @@ export default function DocumentPresentation({
               左右拖动画面可转动立体书。山景模板使用文字节选，图片请切到图文查看。
             </p>
           ) : null}
+          {template === "gallery" && (
+            <p>左右拖动可环顾展厅。播放时镜头会依次转向每幕的画框。</p>
+          )}
+          {template === "globe" && (
+            <p>
+              左右拖动可旋转地球。相邻两幕都标有城市时，播放会展示飞行路线。
+            </p>
+          )}
+          {orbit && yaw !== 0 && (
+            <button type="button" onClick={() => update({ yaw: 0 })}>
+              恢复视角
+            </button>
+          )}
           {musicError ? (
             <p role="status">配乐无法播放，已切换到静音。</p>
           ) : null}

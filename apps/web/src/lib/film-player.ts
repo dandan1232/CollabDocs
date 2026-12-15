@@ -1,11 +1,17 @@
 import { createPaperBook } from "./paper-book";
+import { createGalleryRoom } from "./gallery-room";
+import { createTravelGlobe } from "./travel-globe";
 import { createPaperSlide } from "./paper-slide";
 import { drawCaptions } from "./film-captions";
 import { frameAt, type FilmProject, type Template } from "./film-project";
 
 export function makePlayer(canvas: HTMLCanvasElement, template: Template) {
-  const draw =
-    template === "book" ? createPaperBook(canvas) : createPaperSlide(canvas);
+  const draw = {
+    book: createPaperBook,
+    slide: createPaperSlide,
+    gallery: createGalleryRoom,
+    globe: createTravelGlobe,
+  }[template](canvas);
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
@@ -20,6 +26,8 @@ export function makePlayer(canvas: HTMLCanvasElement, template: Template) {
     const scene = scenes[index];
     draw({
       ...scene,
+      images,
+      scenes,
       subtitle: project.captions === "none" ? scene.subtitle : "",
       label,
       index,

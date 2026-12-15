@@ -192,3 +192,33 @@ test("变更时长、顺序和模板后保存本机草稿，重新打开可取�
   await page.getByRole("button", { name: "下一幕" }).click();
   await expect(page.getByLabel("本幕时长")).toHaveValue("8");
 });
+
+test("按城市生成旅行路线，可独立指定站点和转动展厅", async ({ page }) => {
+  await openDocument(page);
+  await page.locator(".tiptap").click();
+  await page.keyboard.insertText("杭州");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("南京");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("演示与成片").click();
+  await button("旅行地球").click();
+  const city = page.getByLabel("本幕地点");
+  await expect(city.locator("option:checked")).toContainText("杭州");
+  await button("下一幕").click();
+  await expect(city.locator("option:checked")).toContainText("南京");
+  await city.selectOption("东京");
+  await button("3D 展厅").click();
+  const canvas = page.locator("dialog canvas");
+  const preview = () =>
+    canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL("image/jpeg", 0.3));
+  const before = await preview();
+  await canvas.hover();
+  await page.mouse.down();
+  await page.mouse.move(200, 300, { steps: 5 });
+  await page.mouse.up();
+  await expect(button("恢复视角")).toBeVisible();
+  expect((await preview()) === before).toBe(false);
+  await button("旅行地球").click();
+  await expect(city).toHaveValue("东京");
+});

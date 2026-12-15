@@ -148,6 +148,7 @@ body:has(.film[open]) {
 }
 .film-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   background: var(--paper-deep);

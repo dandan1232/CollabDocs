@@ -4,7 +4,12 @@ import { controlledAssetPattern } from "./controlled-asset";
 import { MAX_SCENES, SCENE_SECONDS, type Scene } from "./storyboard";
 
 export const MAX_SECONDS = 60;
-export const templates = { slide: "图文", book: "3D 立体书" } as const;
+export const templates = {
+  slide: "图文",
+  book: "3D 立体书",
+  gallery: "3D 展厅",
+  globe: "旅行地球",
+} as const;
 export type Template = keyof typeof templates;
 
 const clipSchema = z.object({
@@ -16,6 +21,7 @@ const clipSchema = z.object({
   title: z.string().max(36),
   subtitle: z.string().max(120),
   imageUrl: z.string().regex(controlledAssetPattern).optional(),
+  city: z.string().max(24).optional(),
   duration: z.number().int().min(2).max(15),
   voice: z
     .instanceof(Blob)
@@ -38,7 +44,7 @@ export const projectSchema = z.object({
         timeline(items).duration <= MAX_SECONDS &&
         new Set(items.map((item) => item.sourceIndex)).size === items.length,
     ),
-  template: z.enum(["slide", "book"]),
+  template: z.enum(["slide", "book", "gallery", "globe"]),
   portrait: z.boolean(),
   music: z.boolean(),
   yaw: z.number().min(-Math.PI).max(Math.PI),
