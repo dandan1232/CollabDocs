@@ -166,7 +166,10 @@ test("访客可完成团队协作、离线恢复、分享、附件、搜索和�
   await page.getByRole("button", { name: "关闭分享窗口" }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "移到回收站" }).click();
-  await expect(page.getByRole("button", { name: "回收站" })).toBeVisible();
+  const trashNavigation = page
+    .getByRole("navigation", { name: "内容导航" })
+    .getByRole("button", { name: "回收站", exact: true });
+  await expect(trashNavigation).toBeVisible();
   const recoveryResponsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -175,7 +178,7 @@ test("访客可完成团队协作、离线恢复、分享、附件、搜索和�
       url.searchParams.get("view") === "trash"
     );
   });
-  await page.getByRole("button", { name: "回收站" }).click();
+  await trashNavigation.click();
   expect((await recoveryResponsePromise).ok()).toBeTruthy();
   const trashedRow = page
     .locator(".content-row")
