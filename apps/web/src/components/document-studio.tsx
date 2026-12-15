@@ -14,6 +14,7 @@ import {
   Maximize2,
   Moon,
   PenLine,
+  Presentation,
   RefreshCw,
   Share2,
   Sun,
@@ -147,6 +148,7 @@ export function DocumentStudio({
   const [title, setTitle] = useState("");
   const [fontFamily, setFontFamily] = useState<EditorFont>("sans");
   const [isWide, setIsWide] = useState(false);
+  const [presenting, setPresenting] = useState(false);
   const [characterCount, setCharacterCount] = useState(0);
   const [contentVersion, setContentVersion] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("loading");
@@ -717,6 +719,14 @@ export function DocumentStudio({
       ) : null}
 
       <section className="editor-controls" aria-label="文档设置">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setPresenting(true)}
+        >
+          <Presentation size={16} />
+          文档演示
+        </button>
         <label className="font-picker">
           {fontFamily === "handwriting" ? (
             <PenLine size={16} />
@@ -818,6 +828,8 @@ export function DocumentStudio({
         {realtimeViewer ? (
           <DocumentEditor
             documentId={document.id}
+            presenting={presenting}
+            onClosePresentation={() => setPresenting(false)}
             documentTitle={title || "无标题文档"}
             initialState={document.state}
             fontFamily={fontFamily}

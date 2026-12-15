@@ -1,10 +1,9 @@
 import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
 
-export type DocumentImportFormat = "markdown" | "html";
+import { controlledAssetPattern } from "./controlled-asset";
 
-const controlledAssetPattern =
-  /^\/api\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/content$/iu;
+export type DocumentImportFormat = "markdown" | "html";
 
 export function sanitizeDocumentHtml(source: string): string {
   return sanitizeHtml(source, {

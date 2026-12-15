@@ -1,0 +1,103 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Exercise the actual editor and renderer without needing a database for
+// presentation tests. Only the transport and document permissions are fixtures.
+async function openDocument(page: Page, state?: string) {
+  const viewer = {
+    id: "guest",
+    nickname: "小林",
+    presenceColor: "#586b4c",
+    avatarUrl: "/api/avatars/lin",
+  };
+  const workspace = { id: "space", name: "个人空间", type: "personal" };
+  const permission = state ? "view" : "edit";
+  const doc = {
+    id: "story",
+    title: "山行手记",
+    viewer,
+    workspace,
+    access: { permission, canShare: false },
+    fontFamily: "sans",
+    isWide: false,
+    contentVersion: 1,
+    plainText: "",
+    state: state ?? null,
+  };
+  await page.routeWebSocket(/:1234\//, () => {});
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { guest: viewer, workspaces: [workspace] } }),
+  );
+  await page.route("**/api/workspaces/space/tree", (route) =>
+    route.fulfill({ json: { documents: [], folders: [] } }),
+  );
+  await page.route("**/api/documents/story", (route) =>
+    route.fulfill({ json: doc }),
+  );
+  await page.route("**/api/realtime/token?*", (route) =>
+    route.fulfill({ json: { token: "fixture" } }),
+  );
+  await page.route("**/api/shares/resolve", (route) =>
+    route.fulfill({
+      json: { documentId: doc.id, documentTitle: doc.title, permission },
+    }),
+  );
+  await page.goto(state ? "/?share=fixture" : "/?document=story");
+}
+
+test("按文档生成分镜，编辑预览不改原文，手机只读分享可放映", async ({
+  page,
+  browser,
+}) => {
+  await openDocument(page);
+  const editor = page.locator(".document-editor .tiptap");
+  await expect(editor).toBeVisible();
+  const saved = page.waitForRequest(
+    (req) =>
+      req.method() === "PUT" &&
+      req.postDataJSON().plainText.includes("推开木屋的窗"),
+  );
+  await editor.click();
+  await page.keyboard.insertText("坐上慢车");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("推开木屋的窗");
+  await page.getByRole("button", { name: "文档演示" }).click();
+  const dialog = page.getByRole("dialog", { name: "文档演示" });
+  await expect(dialog.getByLabel("正文节选")).toHaveValue("坐上慢车");
+  await dialog.getByRole("button", { name: "下一幕" }).click();
+  await expect(dialog.getByLabel("正文节选")).toHaveValue("推开木屋的窗");
+  await dialog.getByLabel("正文节选").fill("只改分镜");
+  await expect(dialog.getByRole("img")).toHaveAccessibleName(/只改分镜/);
+  await dialog.getByRole("button", { name: /竖屏/ }).click();
+  await expect(dialog.locator("canvas")).toHaveAttribute("height", "1600");
+  await dialog.getByRole("button", { name: "放大演示" }).click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dialog.getByRole("img")).toHaveAccessibleName(/坐上慢车/);
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "放大演示" })).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭演示" }).click();
+  await expect(editor).toContainText("推开木屋的窗");
+  await expect(editor).not.toContainText("只改分镜");
+
+  const reader = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  await openDocument(reader, (await saved).postDataJSON().state);
+  await expect(reader.locator(".tiptap")).toContainText("坐上慢车");
+  await reader.getByRole("button", { name: "文档演示" }).click();
+  const preview = reader.getByRole("dialog", { name: "文档演示" });
+  await expect(preview.getByRole("textbox")).toHaveCount(0);
+  await expect(preview.getByRole("button", { name: /导出/ })).toHaveCount(0);
+  await preview.getByRole("button", { name: "播放演示" }).click();
+  await expect
+    .poll(() =>
+      preview
+        .getByRole("slider")
+        .evaluate((el) => Number((el as HTMLInputElement).value)),
+    )
+    .toBeGreaterThan(0);
+  await preview.getByRole("button", { name: "暂停演示" }).click();
+  expect(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await reader.close();
+});

@@ -34,6 +34,7 @@ import {
   Strikethrough,
   Undo2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IndexeddbPersistence } from "y-indexeddb";
 import TurndownService from "turndown";
@@ -42,6 +43,11 @@ import * as Y from "yjs";
 import { requestJson } from "@/lib/client-request";
 
 import { createAuthorAttribution } from "./author-attribution";
+
+const DocumentPresentation = dynamic(() => import("./document-presentation"), {
+  ssr: false,
+  loading: () => <span role="status">正在准备分镜…</span>,
+});
 
 export type EditorFont = "sans" | "serif" | "handwriting" | "mono";
 
@@ -68,6 +74,8 @@ const REALTIME_RECOVERY_INTERVAL_MS = 6_000;
 const FALLBACK_PULL_INTERVAL_MS = 5_000;
 
 type DocumentEditorProps = {
+  presenting: boolean;
+  onClosePresentation: () => void;
   documentId: string;
   documentTitle: string;
   initialState: string | null;
@@ -131,6 +139,8 @@ async function requestRealtimeToken(
 }
 
 export function DocumentEditor({
+  presenting,
+  onClosePresentation,
   documentId,
   documentTitle,
   initialState,
@@ -195,19 +205,16 @@ export function DocumentEditor({
         onUsersChange([...users.values()]);
       },
     });
-    nextProvider.setAwarenessField("user", viewer);
     return {
       provider: nextProvider,
       websocketProvider: nextWebsocketProvider,
     };
-  }, [
-    documentId,
-    onStatusChange,
-    onUsersChange,
-    shareToken,
-    viewer,
-    yDocument,
-  ]);
+  }, [documentId, onStatusChange, onUsersChange, shareToken, yDocument]);
+
+  useEffect(() => {
+    // Updating presence also notifies the parent about online collaborators.
+    provider.setAwarenessField("user", viewer);
+  }, [provider, viewer]);
 
   const localPersistence = useMemo(() => {
     try {
@@ -461,6 +468,14 @@ export function DocumentEditor({
         <div className="editor-toolbar is-loading" aria-hidden="true" />
       )}
       <EditorContent editor={editor} />
+      {presenting && editor ? (
+        <DocumentPresentation
+          editor={editor}
+          title={documentTitle}
+          editable={permission === "edit"}
+          onClose={onClosePresentation}
+        />
+      ) : null}
     </div>
   );
 }

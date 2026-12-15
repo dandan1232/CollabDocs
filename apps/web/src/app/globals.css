@@ -1528,6 +1528,8 @@ select:focus-visible {
 .editor-controls button,
 .font-picker {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   min-height: 2.3rem;
   align-items: center;
   gap: 0.4rem;
