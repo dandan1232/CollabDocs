@@ -38,9 +38,14 @@ body:has(.film[open]) {
   cursor: not-allowed;
 }
 .film
-  button:hover:enabled:not([aria-pressed="true"]):not(
-    [aria-current="step"]
-  ):not(.film-play) {
+  button:where(
+    :hover:enabled:not(
+        [aria-pressed="true"],
+        [aria-current="step"],
+        .film-play,
+        .film-generate
+      )
+  ) {
   background: var(--paper-deep);
 }
 .film-top,
@@ -59,6 +64,58 @@ body:has(.film[open]) {
 .film-top strong {
   white-space: nowrap;
   font-size: 1rem;
+}
+.film button.film-generate,
+.film-output a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.85rem;
+  border-radius: 0.45rem;
+  gap: 0.4rem;
+  color: var(--paper-raised);
+  background: var(--moss-deep);
+  font-size: 0.84rem;
+  text-decoration: none;
+}
+.film .film-generate:hover:enabled,
+.film-output a:hover {
+  background: var(--moss);
+}
+.film-output {
+  margin: auto;
+  padding: 1.25rem;
+  border-radius: 0.8rem;
+  width: min(28rem, 94vw);
+  max-height: 92dvh;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  white-space: normal;
+}
+.film-output::backdrop {
+  background: rgb(22 26 19 / 0.52);
+}
+.film-output video {
+  width: 100%;
+  max-height: 55dvh;
+  display: block;
+  object-fit: contain;
+}
+.film-output progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: 1rem 0 0.3rem;
+  accent-color: var(--moss);
+  appearance: auto;
+}
+.film-output .film-tools:last-child {
+  margin: 0;
+}
+.film-output a {
+  margin-top: 1rem;
+  min-height: 2.75rem;
 }
 .film-label,
 .film-scenes span {
@@ -283,6 +340,21 @@ body:has(.film[open]) {
   .film-portrait {
     aspect-ratio: auto;
     height: min(95vw, 48dvh);
+  }
+}
+@media (max-width: 30rem) {
+  .film-top {
+    gap: 0.35rem;
+  }
+  .film-top > .film-label {
+    display: none;
+  }
+  .film-top > strong {
+    margin-right: auto;
+    font-size: 0.9rem;
+  }
+  .film button.film-generate {
+    padding: 0 0.55rem;
   }
 }
 @media print {

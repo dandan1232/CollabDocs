@@ -60,7 +60,7 @@ test("按文档生成分镜，编辑预览不改原文，手机只读分享可�
   await page.keyboard.insertText("坐上慢车");
   await page.keyboard.press("Enter");
   await page.keyboard.insertText("推开木屋的窗");
-  await page.getByRole("button", { name: "文档演示" }).click();
+  await page.getByRole("button", { name: "演示与成片" }).click();
   const dialog = page.getByRole("dialog", { name: "文档演示" });
   await expect(dialog.getByLabel("正文节选")).toHaveValue("坐上慢车");
   await dialog.getByRole("button", { name: "下一幕" }).click();
@@ -99,7 +99,7 @@ test("按文档生成分镜，编辑预览不改原文，手机只读分享可�
   });
   await openDocument(reader, (await saved).postDataJSON().state);
   await expect(reader.locator(".tiptap")).toContainText("坐上慢车");
-  await reader.getByRole("button", { name: "文档演示" }).click();
+  await reader.getByRole("button", { name: "演示与成片" }).click();
   const preview = reader.getByRole("dialog", { name: "文档演示" });
   await expect(preview.getByRole("textbox")).toHaveCount(0);
   await expect(preview.getByRole("button", { name: /导出/ })).toHaveCount(0);
@@ -116,4 +116,40 @@ test("按文档生成分镜，编辑预览不改原文，手机只读分享可�
     true,
   );
   await reader.close();
+});
+
+test("取消后可重新导出竖屏短片，下载前可播放至结尾", async ({ page }) => {
+  await openDocument(page);
+  const editor = page.locator(".document-editor .tiptap");
+  await editor.click();
+  await page.keyboard.insertText("慢车穿过松林");
+  await page.getByRole("button", { name: "演示与成片" }).click();
+  await page.getByRole("button", { name: /竖屏/ }).click();
+  await page.getByRole("button", { name: "背景配乐" }).click();
+  const generate = page.getByRole("button", { name: "导出视频" });
+  await generate.click();
+  await page.getByRole("button", { name: "取消导出" }).click();
+  await generate.click();
+  const video = page.getByLabel("导出视频预览");
+  await expect(video).toBeVisible({ timeout: 60000 });
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => [
+        v.videoWidth,
+        v.videoHeight,
+        Math.round(v.duration),
+      ]),
+    )
+    .toEqual([900, 1600, 5]);
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 4.5;
+  });
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(2);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: /下载 (MP4|WEBM)/ }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^山行手记\.(mp4|webm)$/,
+  );
 });

@@ -24,6 +24,7 @@ import {
   type Scene,
 } from "@/lib/storyboard";
 
+import { FilmExport } from "./film-export";
 import "./document-presentation.css";
 
 const MUSIC = "/paper-weekend.mp3";
@@ -241,6 +242,27 @@ export default function DocumentPresentation({
         >
           {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
         </button>
+        {editable ? (
+          <FilmExport
+            title={snapshot.label}
+            duration={duration}
+            portrait={portrait}
+            musicUrl={music ? MUSIC : undefined}
+            loading={
+              !book &&
+              scenes.some(
+                (scene) => scene.imageUrl && !images.has(scene.imageUrl),
+              )
+            }
+            prepare={(output) => {
+              setPlaying(false);
+              audio.current?.pause();
+              const render = makePlayer(output, book);
+              return (seconds) =>
+                render(seconds, scenes, snapshot.label, images, yaw);
+            }}
+          />
+        ) : null}
         <button type="button" aria-label="关闭演示" onClick={onClose}>
           <X size={19} />
         </button>

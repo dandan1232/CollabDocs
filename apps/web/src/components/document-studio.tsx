@@ -725,7 +725,7 @@ export function DocumentStudio({
           onClick={() => setPresenting(true)}
         >
           <Presentation size={16} />
-          文档演示
+          演示与成片
         </button>
         <label className="font-picker">
           {fontFamily === "handwriting" ? (
