@@ -222,3 +222,30 @@ test("按城市生成旅行路线，可独立指定站点和转动展厅", async
   await button("旅行地球").click();
   await expect(city).toHaveValue("东京");
 });
+
+test("按标题沉浸阅读，分支选择后可返回，不更改原文", async ({ page }) => {
+  await openDocument(page);
+  const editor = page.locator(".tiptap");
+  await editor.click();
+  for (const [title, copy] of [
+    ["出发", "【去森林】→ 森林"],
+    ["海边", "白色浪花"],
+    ["森林", "松鼠钻进树洞"],
+  ]) {
+    await page.keyboard.press("Control+Alt+2");
+    await page.keyboard.insertText(title);
+    await page.keyboard.press("Enter");
+    await page.keyboard.insertText(copy);
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("button", { name: "沉浸阅读" }).click();
+  const reader = page.getByRole("dialog", { name: "沉浸阅读" });
+  await reader.getByRole("button", { name: "去森林" }).click();
+  await expect(reader).toContainText("松鼠钻进树洞");
+  await reader.getByRole("button", { name: "返回上次选择" }).click();
+  await reader.getByRole("button", { name: "下一章" }).click();
+  await expect(reader).toContainText("白色浪花");
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await expect(editor).toContainText("【去森林】→ 森林");
+});

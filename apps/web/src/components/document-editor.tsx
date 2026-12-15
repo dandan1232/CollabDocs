@@ -44,6 +44,11 @@ import { requestJson } from "@/lib/client-request";
 
 import { createAuthorAttribution } from "./author-attribution";
 
+const StoryReader = dynamic(() => import("./story-reader"), {
+  ssr: false,
+  loading: () => <span role="status">正在整理章节…</span>,
+});
+
 const DocumentPresentation = dynamic(() => import("./document-presentation"), {
   ssr: false,
   loading: () => <span role="status">正在准备分镜…</span>,
@@ -74,6 +79,8 @@ const REALTIME_RECOVERY_INTERVAL_MS = 6_000;
 const FALLBACK_PULL_INTERVAL_MS = 5_000;
 
 type DocumentEditorProps = {
+  reading: boolean;
+  onCloseReader: () => void;
   presenting: boolean;
   onClosePresentation: () => void;
   documentId: string;
@@ -139,6 +146,8 @@ async function requestRealtimeToken(
 }
 
 export function DocumentEditor({
+  reading,
+  onCloseReader,
   presenting,
   onClosePresentation,
   documentId,
@@ -468,6 +477,9 @@ export function DocumentEditor({
         <div className="editor-toolbar is-loading" aria-hidden="true" />
       )}
       <EditorContent editor={editor} />
+      {reading && editor ? (
+        <StoryReader editor={editor} onClose={onCloseReader} />
+      ) : null}
       {presenting && editor ? (
         <DocumentPresentation
           editor={editor}

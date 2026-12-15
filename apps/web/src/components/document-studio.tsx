@@ -15,6 +15,7 @@ import {
   Moon,
   PenLine,
   Presentation,
+  BookOpen,
   RefreshCw,
   Share2,
   Sun,
@@ -149,6 +150,7 @@ export function DocumentStudio({
   const [fontFamily, setFontFamily] = useState<EditorFont>("sans");
   const [isWide, setIsWide] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [reading, setReading] = useState(false);
   const [characterCount, setCharacterCount] = useState(0);
   const [contentVersion, setContentVersion] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("loading");
@@ -727,6 +729,14 @@ export function DocumentStudio({
           <Presentation size={16} />
           演示与成片
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setReading(true)}
+        >
+          <BookOpen size={16} />
+          沉浸阅读
+        </button>
         <label className="font-picker">
           {fontFamily === "handwriting" ? (
             <PenLine size={16} />
@@ -829,6 +839,8 @@ export function DocumentStudio({
           <DocumentEditor
             documentId={document.id}
             presenting={presenting}
+            reading={reading}
+            onCloseReader={() => setReading(false)}
             onClosePresentation={() => setPresenting(false)}
             documentTitle={title || "无标题文档"}
             initialState={document.state}
