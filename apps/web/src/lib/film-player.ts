@@ -1,5 +1,6 @@
 import { createPaperBook } from "./paper-book";
 import { createPaperSlide } from "./paper-slide";
+import { drawCaptions } from "./film-captions";
 import { frameAt, type FilmProject, type Template } from "./film-project";
 
 export function makePlayer(canvas: HTMLCanvasElement, template: Template) {
@@ -19,6 +20,7 @@ export function makePlayer(canvas: HTMLCanvasElement, template: Template) {
     const scene = scenes[index];
     draw({
       ...scene,
+      subtitle: project.captions === "none" ? scene.subtitle : "",
       label,
       index,
       count: scenes.length,
@@ -28,6 +30,13 @@ export function makePlayer(canvas: HTMLCanvasElement, template: Template) {
       reducedMotion,
       skipTurn: transition !== "auto",
     });
+    drawCaptions(
+      canvas,
+      scene.subtitle,
+      project.captions,
+      progress,
+      reducedMotion,
+    );
     if (!reducedMotion && transition === "fade" && index > 0 && offset < 0.42) {
       const ctx = canvas.getContext("2d")!;
       ctx.save();

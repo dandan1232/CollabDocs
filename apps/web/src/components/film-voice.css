@@ -1,0 +1,27 @@
+.film-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+  font: 0.8rem/1.5 var(--font-ui);
+  color: var(--ink-soft);
+}
+.film-voice span {
+  font-variant-numeric: tabular-nums;
+}
+.film-voice .voice-mic,
+.film-voice .voice-stop {
+  padding: 0 0.7rem;
+  background: var(--moss-wash);
+  color: var(--moss-deep);
+}
+.film-voice .voice-stop {
+  background: var(--terracotta-wash);
+  color: var(--terracotta-deep);
+}
+.film-voice p[role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--terracotta-deep);
+}

@@ -1,8 +1,15 @@
+export type VoiceClip = {
+  start: number;
+  duration: number;
+  blob: Blob;
+};
+
 type FilmOptions = {
   canvas: HTMLCanvasElement;
   duration: number;
   draw: (seconds: number) => void;
   musicUrl?: string;
+  voices?: VoiceClip[];
   signal: AbortSignal;
   onProgress: (fraction: number) => void;
 };
@@ -16,25 +23,59 @@ export function canRecordFilm() {
   );
 }
 
-async function soundtrack(url: string, duration: number, signal: AbortSignal) {
-  try {
-    const response = await fetch(url, { signal, mode: "same-origin" });
-    if (!response.ok) throw new Error("配乐下载失败");
-    const context = new OfflineAudioContext(
-      2,
-      sampleRate * duration,
-      sampleRate,
-    );
-    const music = context.createBufferSource();
-    music.buffer = await context.decodeAudioData(await response.arrayBuffer());
-    music.loop = true;
-    music.connect(context.destination);
-    music.start();
-    return await context.startRendering();
-  } catch (error) {
-    signal.throwIfAborted();
-    throw new Error("配乐无法加载，请关闭配乐后重试。", { cause: error });
+async function soundtrack(
+  url: string | undefined,
+  voices: VoiceClip[],
+  duration: number,
+  signal: AbortSignal,
+) {
+  const context = new OfflineAudioContext(2, sampleRate * duration, sampleRate);
+  if (url) {
+    try {
+      const response = await fetch(url, { signal, mode: "same-origin" });
+      if (!response.ok) throw new Error("配乐下载失败");
+      const music = context.createBufferSource();
+      music.buffer = await context.decodeAudioData(
+        await response.arrayBuffer(),
+      );
+      music.loop = true;
+      const gain = context.createGain();
+      for (const { start, duration } of voices) {
+        gain.gain.setValueAtTime(0.22, start);
+        gain.gain.setValueAtTime(1, start + duration);
+      }
+      music.connect(gain);
+      gain.connect(context.destination);
+      music.start();
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw new Error("配乐无法加载，请关闭配乐后重试。", { cause });
+    }
   }
+  for (const voice of voices) {
+    signal.throwIfAborted();
+    try {
+      const source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(
+        await voice.blob.arrayBuffer(),
+      );
+      source.connect(context.destination);
+      // A scene may have been shortened after its recording was made.
+      source.start(
+        voice.start,
+        0,
+        Math.min(voice.duration, source.buffer.duration),
+      );
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw new Error(
+        `第 ${voice.start} 秒的配音读取失败，请重录或移除这段配音。`,
+        { cause },
+      );
+    }
+  }
+  signal.throwIfAborted();
+  return context.startRendering();
 }
 
 export async function recordFilm({
@@ -42,6 +83,7 @@ export async function recordFilm({
   duration,
   draw,
   musicUrl,
+  voices = [],
   signal,
   onProgress,
 }: FilmOptions): Promise<{ blob: Blob; extension: "mp4" | "webm" }> {
@@ -51,22 +93,27 @@ export async function recordFilm({
   });
   const size = { width: canvas.width, height: canvas.height };
   const audioConfig = { numberOfChannels: 2, sampleRate };
+  const hasAudio = Boolean(musicUrl || voices.length);
   const mp4 =
     (await media.canEncodeVideo("avc", size)) &&
-    (!musicUrl || (await media.canEncodeAudio("aac", audioConfig)));
+    (!hasAudio || (await media.canEncodeAudio("aac", audioConfig)));
   if (
     !mp4 &&
     (!(await media.canEncodeVideo("vp9", size)) ||
-      (musicUrl && !(await media.canEncodeAudio("opus", audioConfig))))
+      (hasAudio && !(await media.canEncodeAudio("opus", audioConfig))))
   ) {
     throw new Error(
-      musicUrl
-        ? "当前浏览器不支持此组合，请关闭配乐后重试。"
-        : "当前浏览器不支持导出，请改用新版 Chrome 或 Edge。",
+      voices.length
+        ? "当前浏览器不支持导出配音视频，请改用新版 Chrome 或 Edge。"
+        : musicUrl
+          ? "当前浏览器不支持此组合，请关闭配乐后重试。"
+          : "当前浏览器不支持导出，请改用新版 Chrome 或 Edge。",
     );
   }
   signal.throwIfAborted();
-  const music = musicUrl ? await soundtrack(musicUrl, duration, signal) : null;
+  const mix = hasAudio
+    ? await soundtrack(musicUrl, voices, duration, signal)
+    : null;
   signal.throwIfAborted();
   const target = new media.BufferTarget();
   const output = new media.Output({
@@ -79,7 +126,7 @@ export async function recordFilm({
     codec: mp4 ? "avc" : "vp9",
     bitrate: 5_000_000,
   });
-  const audio = music
+  const audio = mix
     ? new media.AudioBufferSource({
         codec: mp4 ? "aac" : "opus",
         bitrate: 160_000,
@@ -90,8 +137,8 @@ export async function recordFilm({
 
   try {
     await output.start();
-    if (audio && music) {
-      await audio.add(music);
+    if (audio && mix) {
+      await audio.add(mix);
       audio.close();
     }
     // Use media time, not the wall clock. Await every frame so slow devices

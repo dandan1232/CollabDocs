@@ -17,6 +17,15 @@ const clipSchema = z.object({
   subtitle: z.string().max(120),
   imageUrl: z.string().regex(controlledAssetPattern).optional(),
   duration: z.number().int().min(2).max(15),
+  voice: z
+    .instanceof(Blob)
+    .refine(
+      (clip) =>
+        clip.size > 0 &&
+        clip.size <= 8 * 1024 * 1024 &&
+        clip.type.startsWith("audio/"),
+    )
+    .optional(),
 });
 export type Clip = z.infer<typeof clipSchema>;
 export const projectSchema = z.object({
@@ -34,6 +43,7 @@ export const projectSchema = z.object({
   music: z.boolean(),
   yaw: z.number().min(-Math.PI).max(Math.PI),
   transition: z.enum(["auto", "cut", "fade"]),
+  captions: z.enum(["none", "highlight", "type"]).default("none"),
 });
 export type FilmProject = z.infer<typeof projectSchema>;
 
@@ -49,6 +59,7 @@ export function initialProject(scenes: Scene[]): FilmProject {
     music: true,
     yaw: 0,
     transition: "auto",
+    captions: "none",
   };
 }
 

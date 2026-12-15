@@ -164,6 +164,14 @@ test("变更时长、顺序和模板后保存本机草稿，重新打开可取�
   await show.click();
   await page.getByLabel("本幕时长").selectOption("8");
   await page.getByLabel("全片转场").selectOption("fade");
+  await page.getByLabel("全片字幕").selectOption("highlight");
+  await page.getByRole("button", { name: "全文提词器" }).click();
+  const prompt = page.getByRole("dialog", { name: "提词器" });
+  await expect(prompt).toContainText("傍晚");
+  await prompt.getByRole("button", { name: "镜像" }).click();
+  await prompt.getByRole("button", { name: "开始滚动" }).click();
+  await expect(prompt.getByRole("button", { name: "暂停滚动" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "后移一幕" }).click();
   await expect(page.getByLabel("正文节选")).toHaveValue("早晨");
   await expect(page.getByRole("slider")).toHaveAttribute("max", "13");
@@ -180,6 +188,7 @@ test("变更时长、顺序和模板后保存本机草稿，重新打开可取�
     "true",
   );
   await expect(page.getByLabel("全片转场")).toHaveValue("fade");
+  await expect(page.getByLabel("全片字幕")).toHaveValue("highlight");
   await page.getByRole("button", { name: "下一幕" }).click();
   await expect(page.getByLabel("本幕时长")).toHaveValue("8");
 });

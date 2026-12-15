@@ -3,7 +3,7 @@
 import { Download, Film, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { canRecordFilm, recordFilm } from "@/lib/record-film";
+import { canRecordFilm, recordFilm, type VoiceClip } from "@/lib/record-film";
 
 type Output = {
   url: string;
@@ -16,14 +16,18 @@ export function FilmExport({
   duration,
   portrait,
   musicUrl,
+  voices,
   loading,
+  disabled,
   prepare,
 }: {
   title: string;
   duration: number;
   portrait: boolean;
   musicUrl?: string;
+  voices?: VoiceClip[];
   loading: boolean;
+  disabled?: boolean;
   prepare: (canvas: HTMLCanvasElement) => (seconds: number) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,6 +66,7 @@ export function FilmExport({
         canvas,
         duration,
         musicUrl,
+        voices,
         signal: controller.signal,
         draw: prepare(canvas),
         onProgress: (fraction) => setProgress(Math.floor(fraction * 100)),
@@ -87,7 +92,7 @@ export function FilmExport({
         type="button"
         className="film-generate"
         aria-haspopup="dialog"
-        disabled={loading}
+        disabled={disabled || loading}
         onClick={() => void start()}
       >
         <Film size={16} />

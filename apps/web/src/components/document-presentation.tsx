@@ -28,6 +28,8 @@ import {
 import { createStoryboard, MAX_SCENES } from "@/lib/storyboard";
 
 import { FilmExport } from "./film-export";
+import { FilmVoice, useVoicePlayback } from "./film-voice";
+import { FilmPrompter } from "./film-prompter";
 import { FilmDraft, FilmTimeline, ClipControls } from "./film-timeline";
 import "./document-presentation.css";
 
@@ -61,6 +63,8 @@ export default function DocumentPresentation({
   );
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [prompter, setPrompter] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [musicError, setMusicError] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -70,8 +74,12 @@ export default function DocumentPresentation({
   const renderer = useRef<ReturnType<typeof makePlayer> | null>(null);
   const started = useRef(0);
   const { duration, starts } = timeline(scenes);
-  const { index } = frameAt(scenes, time);
+  const { index, offset } = frameAt(scenes, time);
   const current = scenes[index];
+  const voiceError = useVoicePlayback(current.voice, playing, offset);
+  useEffect(() => {
+    audio.current!.volume = current.voice ? 0.22 : 1;
+  }, [current.voice]);
   const imageKey = scenes
     .map((s) => s.imageUrl)
     .filter(Boolean)
@@ -158,10 +166,15 @@ export default function DocumentPresentation({
       }
     });
   }
-  function togglePlayback() {
+  function togglePlayback(now: number) {
     if (!playing) {
-      const offset = time >= duration ? 0 : time;
-      started.current = performance.now() - offset * 1000;
+      const offset =
+        time >= duration
+          ? 0
+          : current.voice && time === starts[index] + cue(project, index)
+            ? starts[index]
+            : time;
+      started.current = now - offset * 1000;
       setTime(offset);
       if (music) playMusic(offset);
     }
@@ -172,6 +185,7 @@ export default function DocumentPresentation({
     setTime(Math.max(0, Math.min(duration, to)));
   }
   function selectScene(i: number) {
+    if (recording) return;
     if (i >= 0 && i < scenes.length) jump(starts[i] + cue(project, i));
   }
   function cue(next: FilmProject, i: number) {
@@ -207,6 +221,7 @@ export default function DocumentPresentation({
       aria-label="文档演示"
       onCancel={(event) => {
         event.preventDefault();
+        if (event.target !== modal.current) return;
         if (expanded) setExpanded(false);
         else onClose();
       }}
@@ -242,6 +257,18 @@ export default function DocumentPresentation({
         </button>
         {editable ? (
           <FilmExport
+            disabled={recording}
+            voices={scenes.flatMap((scene, i) =>
+              scene.voice
+                ? [
+                    {
+                      start: starts[i],
+                      duration: scene.duration,
+                      blob: scene.voice,
+                    },
+                  ]
+                : [],
+            )}
             title={snapshot.label}
             duration={duration}
             portrait={portrait}
@@ -266,7 +293,11 @@ export default function DocumentPresentation({
         </button>
       </header>
       <div className="film-body">
-        <section className="film-preview" aria-label="画面预览">
+        <section
+          className="film-preview"
+          aria-label="画面预览"
+          inert={recording}
+        >
           <div className="film-tools">
             <div className="film-tabs" role="group" aria-label="演示模板">
               {(Object.keys(templates) as Template[]).map((key) => (
@@ -339,7 +370,7 @@ export default function DocumentPresentation({
               type="button"
               className="film-play"
               aria-label={playing ? "暂停演示" : "播放演示"}
-              onClick={togglePlayback}
+              onClick={(event) => togglePlayback(event.timeStamp)}
             >
               {playing ? <Pause size={17} /> : <Play size={17} />}
             </button>
@@ -387,7 +418,7 @@ export default function DocumentPresentation({
               {scenes.length} 幕 · {duration} 秒
             </span>
           </div>
-          <div className="film-scenes">
+          <div className="film-scenes" inert={recording}>
             {scenes.map((scene, i) => (
               <button
                 type="button"
@@ -404,40 +435,83 @@ export default function DocumentPresentation({
           {snapshot.limited ? <p>长文仅选取前 {MAX_SCENES} 幕。</p> : null}
           {editable ? (
             <>
-              <ClipControls
-                project={project}
-                index={index}
-                duration={duration}
-                onMove={move}
-                onChange={arrange}
-              />
-              <label>
-                第 {index + 1} 幕标题
-                <input
-                  maxLength={18}
-                  value={current.title}
-                  onFocus={() => setPlaying(false)}
-                  onChange={(e) => edit({ title: e.target.value })}
+              <div inert={recording}>
+                <ClipControls
+                  project={project}
+                  index={index}
+                  duration={duration}
+                  onMove={move}
+                  onChange={arrange}
                 />
-              </label>
-              <label>
-                正文节选
-                <textarea
-                  rows={3}
-                  maxLength={60}
-                  value={current.subtitle}
-                  onFocus={() => setPlaying(false)}
-                  onChange={(e) => edit({ subtitle: e.target.value })}
-                />
-              </label>
-              <FilmDraft
-                draftKey={draftKey}
-                project={project}
-                onLoad={(draft) => {
-                  setProject(draft);
-                  jump(0);
-                }}
+                <div className="film-edit-row film-caption">
+                  <label>
+                    字幕
+                    <select
+                      aria-label="全片字幕"
+                      value={project.captions}
+                      onChange={(e) =>
+                        update({
+                          captions: e.target.value as FilmProject["captions"],
+                        })
+                      }
+                    >
+                      <option value="none">原版排版</option>
+                      <option value="highlight">逐字高亮</option>
+                      <option value="type">打字机</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlaying(false);
+                      setPrompter(
+                        editor.getText({ blockSeparator: "\n\n" }).trim() ||
+                          snapshot.label,
+                      );
+                    }}
+                  >
+                    全文提词器
+                  </button>
+                </div>
+                <label>
+                  第 {index + 1} 幕标题
+                  <input
+                    maxLength={18}
+                    value={current.title}
+                    onFocus={() => setPlaying(false)}
+                    onChange={(e) => edit({ title: e.target.value })}
+                  />
+                </label>
+                <label>
+                  正文节选
+                  <textarea
+                    rows={3}
+                    maxLength={60}
+                    value={current.subtitle}
+                    onFocus={() => setPlaying(false)}
+                    onChange={(e) => edit({ subtitle: e.target.value })}
+                  />
+                </label>
+              </div>
+              <FilmVoice
+                key={current.sourceIndex}
+                voice={current.voice}
+                duration={current.duration}
+                playing={playing}
+                onRecording={setRecording}
+                onChange={(voice) => edit({ voice })}
               />
+              {voiceError && <p role="alert">{voiceError}</p>}
+              <div inert={recording}>
+                <FilmDraft
+                  draftKey={draftKey}
+                  project={project}
+                  onLoad={(draft) => {
+                    setProject(draft);
+                    jump(0);
+                  }}
+                />
+              </div>
             </>
           ) : (
             <p>{current.subtitle}</p>
@@ -461,6 +535,9 @@ export default function DocumentPresentation({
           ) : null}
         </section>
       </div>
+      {prompter && (
+        <FilmPrompter text={prompter} onClose={() => setPrompter("")} />
+      )}
     </dialog>
   );
 }
