@@ -9,10 +9,13 @@ import {
   Pause,
   Play,
   Presentation,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { createPaperBook } from "@/lib/paper-book";
 import { createPaperSlide } from "@/lib/paper-slide";
 import {
   createStoryboard,
@@ -22,6 +25,8 @@ import {
 } from "@/lib/storyboard";
 
 import "./document-presentation.css";
+
+const MUSIC = "/paper-weekend.mp3";
 
 function clock(seconds: number) {
   return [Math.floor(seconds / 60), Math.floor(seconds % 60)]
@@ -33,8 +38,8 @@ function sceneAt(time: number, count: number) {
   return Math.min(Math.floor(time / SCENE_SECONDS), count - 1);
 }
 
-function makePlayer(canvas: HTMLCanvasElement) {
-  const draw = createPaperSlide(canvas);
+function makePlayer(canvas: HTMLCanvasElement, book: boolean) {
+  const draw = book ? createPaperBook(canvas) : createPaperSlide(canvas);
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
@@ -43,6 +48,7 @@ function makePlayer(canvas: HTMLCanvasElement) {
     scenes: Scene[],
     label: string,
     images: Map<string, HTMLImageElement>,
+    yaw: number,
   ) => {
     const index = sceneAt(seconds, scenes.length);
     const scene = scenes[index];
@@ -51,7 +57,8 @@ function makePlayer(canvas: HTMLCanvasElement) {
       label,
       index,
       count: scenes.length,
-      progress: seconds / SCENE_SECONDS - index,
+      progress: reducedMotion ? 0.4 : seconds / SCENE_SECONDS - index,
+      yaw,
       image: scene.imageUrl ? images.get(scene.imageUrl) : undefined,
       reducedMotion,
     });
@@ -78,6 +85,12 @@ export default function DocumentPresentation({
   const [playing, setPlaying] = useState(false);
   const [portrait, setPortrait] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [book, setBook] = useState(false);
+  const [yaw, setYaw] = useState(0);
+  const [music, setMusic] = useState(true);
+  const [musicError, setMusicError] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const drag = useRef<{ x: number; angle: number } | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ReturnType<typeof makePlayer> | null>(null);
@@ -87,9 +100,26 @@ export default function DocumentPresentation({
   const current = scenes[index];
 
   useEffect(() => {
+    const selected = modal.current?.querySelector<HTMLButtonElement>(
+      '[aria-current="step"]',
+    );
+    const list = selected?.parentElement;
+    if (!selected || !list) return;
+    const item = selected.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (item.bottom > bounds.bottom)
+      list.scrollTop += item.bottom - bounds.bottom;
+    if (item.top < bounds.top) list.scrollTop += item.top - bounds.top;
+  }, [index, expanded]);
+
+  useEffect(() => {
     const dialog = modal.current!;
     dialog.showModal();
-    return () => dialog.close();
+    const track = audio.current!;
+    return () => {
+      track.pause();
+      dialog.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -111,9 +141,16 @@ export default function DocumentPresentation({
   }, [snapshot]);
 
   useEffect(() => {
-    renderer.current ??= makePlayer(canvas.current!);
-    renderer.current(time, scenes, snapshot.label, images);
-  }, [time, scenes, snapshot, images, portrait]);
+    renderer.current = makePlayer(canvas.current!, book);
+  }, [book]);
+
+  useEffect(() => {
+    renderer.current?.(time, scenes, snapshot.label, images, yaw);
+  }, [time, scenes, snapshot, images, portrait, book, yaw]);
+
+  useEffect(() => {
+    if (!playing || !music) audio.current?.pause();
+  }, [playing, music]);
 
   useEffect(() => {
     if (!playing) return;
@@ -123,7 +160,7 @@ export default function DocumentPresentation({
         duration,
         Math.max(0, (now - started.current) / 1000),
       );
-      setTime(seconds);
+      setTime(Math.floor(seconds * 30) / 30);
       if (seconds >= duration) setPlaying(false);
       else request = requestAnimationFrame(frame);
     };
@@ -131,11 +168,23 @@ export default function DocumentPresentation({
     return () => cancelAnimationFrame(request);
   }, [playing, duration]);
 
+  function playMusic(seconds: number) {
+    const track = audio.current!;
+    setMusicError(false);
+    track.currentTime = seconds % 15;
+    void track.play().catch((error) => {
+      if (error.name !== "AbortError") {
+        setMusic(false);
+        setMusicError(true);
+      }
+    });
+  }
   function togglePlayback() {
     if (!playing) {
       const offset = time >= duration ? 0 : time;
       started.current = performance.now() - offset * 1000;
       setTime(offset);
+      if (music) playMusic(offset);
     }
     setPlaying(!playing);
   }
@@ -144,7 +193,8 @@ export default function DocumentPresentation({
     setTime(Math.max(0, Math.min(duration, to)));
   }
   function selectScene(i: number) {
-    if (i >= 0 && i < scenes.length) jump(i * SCENE_SECONDS);
+    if (i >= 0 && i < scenes.length)
+      jump(i * SCENE_SECONDS + (book && i > 0 ? 1 : 0));
   }
   function edit(patch: Partial<Scene>) {
     setScenes((items) =>
@@ -178,6 +228,19 @@ export default function DocumentPresentation({
         <Presentation size={19} />
         <strong>文档演示</strong>
         <span className="film-label">{snapshot.label}</span>
+        <audio ref={audio} preload="none" loop src={MUSIC} />
+        <button
+          type="button"
+          aria-label="背景配乐"
+          aria-pressed={music}
+          title={music ? "关闭配乐" : "开启配乐"}
+          onClick={() => {
+            if (!music && playing) playMusic(time);
+            setMusic(!music);
+          }}
+        >
+          {music ? <Volume2 size={18} /> : <VolumeX size={18} />}
+        </button>
         <button type="button" aria-label="关闭演示" onClick={onClose}>
           <X size={19} />
         </button>
@@ -185,7 +248,26 @@ export default function DocumentPresentation({
       <div className="film-body">
         <section className="film-preview" aria-label="画面预览">
           <div className="film-tools">
-            <strong>图文演示</strong>
+            <div className="film-tabs" role="group" aria-label="演示模板">
+              <button
+                type="button"
+                aria-pressed={!book}
+                onClick={() => setBook(false)}
+              >
+                图文
+              </button>
+              <button
+                type="button"
+                aria-pressed={book}
+                onClick={() => {
+                  if (!book && !playing && index > 0)
+                    jump(index * SCENE_SECONDS + 1);
+                  setBook(true);
+                }}
+              >
+                3D 立体书
+              </button>
+            </div>
             <div className="film-tabs">
               <button
                 type="button"
@@ -210,6 +292,26 @@ export default function DocumentPresentation({
               height={portrait ? 1600 : 900}
               role="img"
               aria-label={current.title + " " + current.subtitle}
+              className={book ? "film-orbit" : undefined}
+              onPointerDown={(e) => {
+                if (!book) return;
+                drag.current = { x: e.clientX, angle: yaw };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!book || !drag.current) return;
+                const delta =
+                  (e.clientX - drag.current.x) / e.currentTarget.clientWidth;
+                setYaw(
+                  Math.max(
+                    -0.32,
+                    Math.min(0.32, drag.current.angle + delta * 1.5),
+                  ),
+                );
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+              }}
             />
           </div>
           <div className="film-transport">
@@ -305,7 +407,17 @@ export default function DocumentPresentation({
           ) : (
             <p>{current.subtitle}</p>
           )}
-          {current.imageUrl && !images.get(current.imageUrl)?.naturalWidth ? (
+          {book ? (
+            <p>
+              左右拖动画面可转动立体书。山景模板使用文字节选，图片请切到图文查看。
+            </p>
+          ) : null}
+          {musicError ? (
+            <p role="status">配乐无法播放，已切换到静音。</p>
+          ) : null}
+          {!book &&
+          current.imageUrl &&
+          !images.get(current.imageUrl)?.naturalWidth ? (
             <p role="status">
               {images.has(current.imageUrl)
                 ? "图片未能载入，已使用默认插画。"

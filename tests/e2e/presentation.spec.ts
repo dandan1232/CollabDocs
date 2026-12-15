@@ -67,6 +67,22 @@ test("按文档生成分镜，编辑预览不改原文，手机只读分享可�
   await expect(dialog.getByLabel("正文节选")).toHaveValue("推开木屋的窗");
   await dialog.getByLabel("正文节选").fill("只改分镜");
   await expect(dialog.getByRole("img")).toHaveAccessibleName(/只改分镜/);
+  await dialog.getByRole("button", { name: "3D 立体书" }).click();
+  const canvas = dialog.locator("canvas");
+  const frame = () =>
+    canvas.evaluate(
+      (node: HTMLCanvasElement) => node.toDataURL("image/jpeg", 0.6).length,
+    );
+  const flat = await frame();
+  await canvas.dragTo(canvas, {
+    sourcePosition: { x: 80, y: 50 },
+    targetPosition: { x: 185, y: 55 },
+  });
+  await expect.poll(frame).not.toBe(flat);
+  await dialog.getByRole("button", { name: "背景配乐" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "背景配乐" }),
+  ).toHaveAttribute("aria-pressed", "false");
   await dialog.getByRole("button", { name: /竖屏/ }).click();
   await expect(dialog.locator("canvas")).toHaveAttribute("height", "1600");
   await dialog.getByRole("button", { name: "放大演示" }).click();

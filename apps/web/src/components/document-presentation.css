@@ -37,7 +37,10 @@ body:has(.film[open]) {
   opacity: 0.34;
   cursor: not-allowed;
 }
-.film button:hover:enabled {
+.film
+  button:hover:enabled:not([aria-pressed="true"]):not(
+    [aria-current="step"]
+  ):not(.film-play) {
   background: var(--paper-deep);
 }
 .film-top,
@@ -123,6 +126,16 @@ body:has(.film[open]) {
   width: auto;
   max-width: 100%;
 }
+.film-orbit {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.film-orbit:active {
+  cursor: grabbing;
+}
+.film-preview .film-tools {
+  flex-wrap: wrap;
+}
 .film-transport {
   font-size: 0.78rem;
   color: var(--ink-soft);
@@ -158,6 +171,7 @@ body:has(.film[open]) {
 .film-scenes {
   max-height: 11rem;
   overflow: auto;
+  overscroll-behavior: contain;
   border-block: 1px solid var(--line);
   padding: 0.35rem 0;
 }
