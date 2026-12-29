@@ -7,9 +7,15 @@
 
 **CollabDocs** 是免登录的在线文档工作室。和朋友一起写游记，做成配音短片，再用手机遥控放映。
 
+[本地运行](#本地运行) · [协作写作](#一起写一篇旅行手记) · [制作短片](#把文档做成短片) · [多人放映](#多人放映) · [分支阅读](#沉浸阅读)
+
 ## 一起写一篇旅行手记
 
-把编辑链接发给同行的朋友，就能一起写。图中的绿线和橙线分别标出林夏和苏木写的内容。
+1. 点「新建文档」，输入《三城手记》，按 Enter。把第一站的城市名设为标题，写下一句旅途见闻。
+2. 打开「分享」，选「可编辑」，点「生成可编辑链接」。把链接复制到同一台电脑的隐私窗口，就能体验第二位访客的视角。
+3. 等两个窗口都显示「实时协作已连接」，在第二个窗口补一句话。回到第一个窗口，正文会同步更新，无需刷新。
+
+只有空间所有者和管理员能生成分享链接，链接七天内有效。只想让朋友阅读时，选「仅查看」并生成只读链接。拿到链接的人拥有相应权限，请只发给可信的人。
 
 ![两位作者协作编辑《三城手记》，橙色光标标出苏木正在编辑的位置](assets/readme/collaboration.webp)
 
@@ -25,7 +31,7 @@
 
 ## 多人放映
 
-在同一篇文档中打开「演示与成片」→「同步演示」。编辑者可开始主讲，其他人可跟随观看。手机使用有编辑权限的账号或链接打开文档，申请遥控。主讲人核对手机编号并允许后，即可遥控翻页、播放或用触控板指示位置。
+在同一篇文档中打开「演示与成片」→「同步演示」。编辑者可开始主讲，其他人可跟随观看。用手机打开可编辑链接，申请遥控。主讲人核对手机编号并允许后，即可遥控翻页、播放或用触控板指示位置。
 
 <p align="center">
   <img src="assets/readme/gallery.webp" width="520" alt="主讲画面中的 3D 展厅，红色激光点指向画中的山峰">
@@ -44,6 +50,28 @@
   <img src="assets/readme/story-choice.webp" width="396" alt="浅色阅读模式下的「山口的岔路」，读者可选择去森林或小镇">
   <img src="assets/readme/story-forest.webp" width="396" alt="跳转到「森林」后的夜间阅读界面，右上角可返回上次选择">
 </p>
+
+## 本地运行
+
+准备 Node.js 22.12 或更高版本、pnpm 9.15.9 和 Docker Compose。在全新克隆的仓库根目录用 Bash 运行以下命令。示例配置仅供本地开发，迁移命令会初始化本机的 CollabDocs 数据库。
+
+```bash
+pnpm install --frozen-lockfile
+docker compose --env-file .env.example build minio minio-init
+docker compose --env-file .env.example up -d --wait postgres minio
+docker compose --env-file .env.example run --rm minio-init
+
+set -a
+source .env.example
+set +a
+export INTERNAL_WEB_URL=http://localhost:3000
+pnpm --filter @collabdocs/shared build
+pnpm --filter @collabdocs/db build
+pnpm --filter @collabdocs/db db:migrate:deploy
+pnpm --parallel --filter @collabdocs/web --filter @collabdocs/realtime dev
+```
+
+打开 [本地工作区](http://localhost:3000)，首次进入会看到「欢迎来到 CollabDocs」。如果能打开页面却看不到同伴的输入，先检查[实时服务](http://localhost:1234/health/ready)是否就绪。默认本机地址只适合同一台电脑上的两个窗口，手机遥控需要手机也能访问的站点。
 
 ## 作者
 
