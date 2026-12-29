@@ -63,9 +63,8 @@ export default function DocumentPresentation({
   onClose: () => void;
 }) {
   const [snapshot] = useState(() => createStoryboard(title, editor.getJSON()));
-  const [localProject, setProject] = useState(() =>
-    initialProject(snapshot.scenes),
-  );
+  const [original] = useState(() => initialProject(snapshot.scenes));
+  const [localProject, setProject] = useState(original);
   const [broadcast, setBroadcast] = useState<FilmProject>();
   const [pointer, setPointer] = useState<LivePointer | null>(null);
   const [missingScene, setMissingScene] = useState(false);
@@ -644,7 +643,9 @@ export default function DocumentPresentation({
               {voiceError && <p role="alert">{voiceError}</p>}
               <div inert={recording}>
                 <FilmDraft
+                  key={draftKey}
                   draftKey={draftKey}
+                  original={original}
                   project={project}
                   onLoad={(draft) => {
                     setProject(draft);

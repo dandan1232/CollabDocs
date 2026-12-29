@@ -96,10 +96,15 @@ export function moveClip(scenes: Clip[], from: number, to: number) {
 
 // Keep a single private working copy per document and local guest identity.
 // IndexedDB stores binary media directly, without encoding it in document text.
+export const draftSchema = projectSchema.extend({
+  // Earlier drafts contain only project fields.
+  savedAt: z.iso.datetime().optional(),
+});
+
 export async function localFilm(
   key: string,
   project?: FilmProject,
-): Promise<FilmProject | undefined> {
+): Promise<z.infer<typeof draftSchema> | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("collabdocs-films", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("drafts");
@@ -111,14 +116,20 @@ export async function localFilm(
       const tx = db.transaction("drafts", project ? "readwrite" : "readonly");
       const store = tx.objectStore("drafts");
       const request = project
-        ? store.put(projectSchema.parse(project), key)
+        ? store.put(
+            {
+              ...projectSchema.parse(project),
+              savedAt: new Date().toISOString(),
+            },
+            key,
+          )
         : store.get(key);
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error);
     });
     return project || value === undefined
       ? undefined
-      : projectSchema.parse(value);
+      : draftSchema.parse(value);
   } finally {
     db.close();
   }

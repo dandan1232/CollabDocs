@@ -193,6 +193,27 @@ test("变更时长、顺序和模板后保存本机草稿，重新打开可取�
   await expect(page.getByLabel("本幕时长")).toHaveValue("8");
 });
 
+test("载入草稿前可以取消覆盖，确认后才恢复", async ({ page }) => {
+  await openDocument(page);
+  await page.locator(".tiptap").click();
+  await page.keyboard.insertText("出发");
+  await page.getByRole("button", { name: "演示与成片" }).click();
+  const title = page.getByLabel("第 1 幕标题");
+  await title.fill("草稿 A");
+  await page.getByRole("button", { name: "保存草稿" }).click();
+  await expect(page.getByText("已保存到此浏览器")).toBeVisible();
+  await title.fill("修改 B");
+  const load = page.getByRole("button", { name: "载入草稿" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await load.click();
+  await expect(page.getByText(/已取消载入/)).toBeVisible();
+  await expect(title).toHaveValue("修改 B");
+  await title.fill("修改 C");
+  page.once("dialog", (dialog) => dialog.accept());
+  await load.click();
+  await expect(title).toHaveValue("草稿 A");
+});
+
 test("按城市生成旅行路线，可独立指定站点和转动展厅", async ({ page }) => {
   await openDocument(page);
   await page.locator(".tiptap").click();

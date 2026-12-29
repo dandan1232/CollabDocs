@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  draftSchema,
   frameAt,
   initialProject,
   moveClip,
@@ -15,6 +16,20 @@ describe("影片时间轴", () => {
     ...s,
     duration: [3, 8, 4][i],
   }));
+  it("兼容旧草稿并保留新草稿的保存时间和配音", () => {
+    expect(draftSchema.parse(project).savedAt).toBeUndefined();
+    const savedAt = "2026-02-03T01:02:03.000Z";
+    const voice = new Blob(["sample"], { type: "audio/ogg" });
+    const draft = draftSchema.parse({
+      ...project,
+      scenes: [{ ...scenes[0], voice }],
+      savedAt,
+    });
+    expect(draft.savedAt).toBe(savedAt);
+    expect(draft.scenes[0].voice).toBe(voice);
+    expect(projectSchema.parse(draft)).not.toHaveProperty("savedAt");
+    expect(draftSchema.safeParse({ ...draft, scenes: [] }).success).toBe(false);
+  });
   it("按每幕时长定位，边界切到下一幕，片尾保持最后一帧", () => {
     expect(timeline(scenes)).toEqual({ starts: [0, 3, 11], duration: 15 });
     expect(frameAt(scenes, 3)).toEqual({ index: 1, offset: 0, progress: 0 });
